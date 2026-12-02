@@ -43,10 +43,16 @@ dependencies {
     testImplementation(libs.dynamodb.local)
 }
 
+base {
+    archivesName = "soba-dataformats"
+}
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
     }
+    withSourcesJar()
+    withJavadocJar()
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -59,6 +65,12 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.withType<AbstractArchiveTask>().configureEach {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
+}
+
+// The javadoc jar is published. The code isn't fully commented, so only malformed comments
+// are reported.
+tasks.javadoc {
+    (options as StandardJavadocDocletOptions).addStringOption("Xdoclint:all,-missing", "-quiet")
 }
 
 tasks.withType<Test>().configureEach {
@@ -117,8 +129,23 @@ spotless {
     }
 }
 
+// The JDBI tests use this SQLite database. Each test run starts from a fresh one, migrated
+// from src/main/resources/db/migration.
+val testDatabase = file("/tmp/soba-test/sample.db")
+
 flyway {
-    url = "jdbc:sqlite:/tmp/soba-test/sample.db"
+    url = "jdbc:sqlite:$testDatabase"
+}
+
+tasks.named("flywayMigrate") {
+    doFirst {
+        testDatabase.delete()
+        testDatabase.parentFile.mkdirs()
+    }
+}
+
+tasks.named<Test>("test") {
+    dependsOn("flywayMigrate")
 }
 
 publishing {
@@ -133,11 +160,9 @@ publishing {
         }
     }
     publications {
+        // org.seattleoba:soba-dataformats:<version from gradle.properties>
         register<MavenPublication>("gpr") {
-            groupId = "org.seattleoba"
             artifactId = "soba-dataformats"
-            version = "1.3"
-
             from(components["java"])
         }
     }

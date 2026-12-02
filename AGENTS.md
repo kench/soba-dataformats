@@ -8,11 +8,11 @@ Packages as `org.seattleoba:soba-dataformats`.
 ## Check your work
 
 ```sh
-mkdir -p /tmp/soba-test && ./gradlew flywayMigrate   # the JDBI tests use /tmp/soba-test/sample.db
-./gradlew check                                       # needs JDK 25
+./gradlew check     # needs JDK 25
 ```
 
-`check` runs Spotless (google-java-format), Checkstyle (`google_checks.xml`, no warnings
+`check` migrates a fresh SQLite database at `/tmp/soba-test/sample.db` for the JDBI tests, then
+runs Spotless (google-java-format), Checkstyle (`google_checks.xml`, no warnings
 allowed), the tests and the JaCoCo gate of at least 90% line coverage. `./gradlew spotlessApply`
 fixes the formatting.
 
@@ -20,4 +20,10 @@ fixes the formatting.
 
 - Conventional Commits for commits and PR titles; squash merges.
 - Java: Google Java Style, current stable Gradle, JUnit, JaCoCo and Mockito.
+- Releases: see `README.md`. The version is in `gradle.properties`; a release is the tag
+  `v<version>` on `main`, which `release.yml` publishes. Ask the owner before pushing tags or
+  changing repository settings; an OK for a release covers that one tag. Tag the release PR's
+  merge commit on `origin/main` only after checking that its version matches the tag, CI passed
+  on it, and the tag doesn't exist yet. Then push only that tag and watch the workflow. Never
+  move a tag.
 - Every dependency and plugin version is in `gradle/libs.versions.toml`.
