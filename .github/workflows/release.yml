@@ -1,0 +1,88 @@
+# Publishes a soba-dataformats release when a version tag (v<version in gradle.properties>, for
+# example v1.4.0) is pushed: org.seattleoba:soba-dataformats:<version> to GitHub Packages, and a
+# GitHub release with the jars and SHA256SUMS.
+#
+# A version can't be republished with different contents: if a release fails, release the
+# next version instead of moving the tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag matches gradle.properties and is on main
+        id: version
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match gradle.properties's version $version"
+            exit 1
+          fi
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME isn't on main"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Publish the release
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: corretto
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # The same checks as CI, then the jars that get published.
+      - name: Check and build
+        run: ./gradlew --no-daemon check assemble javadocJar sourcesJar
+
+      - name: Publish to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./gradlew --no-daemon publish
+
+      - name: Checksums
+        working-directory: lib/build/libs
+        run: sha256sum soba-dataformats-*.jar | tee SHA256SUMS
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "soba-dataformats $VERSION" --generate-notes \
+            lib/build/libs/soba-dataformats-*.jar lib/build/libs/SHA256SUMS
